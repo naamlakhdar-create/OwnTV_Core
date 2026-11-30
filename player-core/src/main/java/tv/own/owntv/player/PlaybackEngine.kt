@@ -40,6 +40,11 @@ interface PlaybackEngine {
     val engineChip: StateFlow<String?> get() = NULL_STRING
     val volume: StateFlow<Int>
     val zoomMode: StateFlow<ZoomMode>
+    /** Current video-pixel adjustments; neutral on engines that do not implement them. */
+    val pictureAdjustments: StateFlow<PictureAdjustments> get() = NO_PICTURE_ADJUSTMENTS
+    /** Whether this engine can apply real pixel-level adjustments (not window brightness). */
+    val pictureAdjustmentsSupported: Boolean get() = false
+    fun setPictureAdjustments(adjustments: PictureAdjustments) {}
     val audioCount: StateFlow<Int>
     val subCount: StateFlow<Int>
     val currentMeta: StateFlow<MediaMeta>
@@ -170,6 +175,7 @@ interface PlaybackEngine {
         private val FALSE_FLOW: StateFlow<Boolean> = MutableStateFlow(false)
         private val NO_QUALITIES: StateFlow<List<Int>> = MutableStateFlow(emptyList())
         private val NULL_INT: StateFlow<Int?> = MutableStateFlow(null)
+        private val NO_PICTURE_ADJUSTMENTS: StateFlow<PictureAdjustments> = MutableStateFlow(PictureAdjustments())
         private val NULL_LONG: StateFlow<Long?> = MutableStateFlow(null)
         private val DEFAULT_SEEK_STEP: StateFlow<Long> =
             MutableStateFlow(tv.own.owntv.core.settings.SeekSteps.DEFAULT_SEEK_STEP_SEC * 1000L)
@@ -187,6 +193,9 @@ class MpvPlaybackEngine(private val p: OwnTVPlayer) : PlaybackEngine {
     override val engineChip get() = p.engineChip
     override val volume get() = p.volume
     override val zoomMode get() = p.zoomMode
+    override val pictureAdjustments get() = p.pictureAdjustments
+    override val pictureAdjustmentsSupported get() = true
+    override fun setPictureAdjustments(adjustments: PictureAdjustments) = p.setPictureAdjustments(adjustments)
     override val audioCount get() = p.audioCount
     override val subCount get() = p.subCount
     override val currentMeta get() = p.currentMeta

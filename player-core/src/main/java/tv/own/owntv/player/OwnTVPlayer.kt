@@ -1757,6 +1757,8 @@ class OwnTVPlayer(
     val zoomMode: StateFlow<ZoomMode> = _zoomMode.asStateFlow()
     private val _pictureAdjustments = MutableStateFlow(PictureAdjustments())
     val pictureAdjustments: StateFlow<PictureAdjustments> = _pictureAdjustments.asStateFlow()
+    /** False while the VOD is temporarily handed to ExoPlayer, which does not yet implement these controls. */
+    val pictureAdjustmentsSupported: Boolean get() = !exoActive
     private val _speed = MutableStateFlow(1.0)
     val speed: StateFlow<Double> = _speed.asStateFlow()
 

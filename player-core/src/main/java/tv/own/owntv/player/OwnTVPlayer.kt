@@ -848,7 +848,7 @@ class OwnTVPlayer(
     // use the GPU output with the same MediaCodec hardware decoder (mediacodec, NOT mediacodec-copy).
     // Returning every control to neutral restores the direct decoder-to-surface path.
     private fun targetVo(): String =
-        if (hwDecodingActive() && !item.forceCopyThisLoad && _pictureAdjustments.value.isNeutral) "mediacodec_embed" else "gpu"
+        if (hwDecodingActive() && !item.forceCopyThisLoad && (_pictureAdjustments.value.isNeutral || glUnsupported)) "mediacodec_embed" else "gpu"
 
     /** Direct decoder-to-surface output. The GL output is used for software rescue or active picture controls. */
     private fun useDirect(): Boolean = targetVo() == "mediacodec_embed"
@@ -1756,7 +1756,7 @@ class OwnTVPlayer(
     private val _pictureAdjustments = MutableStateFlow(PictureAdjustments())
     val pictureAdjustments: StateFlow<PictureAdjustments> = _pictureAdjustments.asStateFlow()
     /** False while the VOD is temporarily handed to ExoPlayer, which does not yet implement these controls. */
-    val pictureAdjustmentsSupported: Boolean get() = !exoActive
+    val pictureAdjustmentsSupported: Boolean get() = !exoActive && !glUnsupported
     private val _speed = MutableStateFlow(1.0)
     val speed: StateFlow<Double> = _speed.asStateFlow()
 

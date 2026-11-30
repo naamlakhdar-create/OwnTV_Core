@@ -623,12 +623,11 @@ class OwnTVPlayer(
         )
     }
 
-    // The app renders with mpv's direct decoder-to-surface output (vo=mediacodec_embed) — the same
-    // zero-copy pipeline YouTube/Netflix use, and the right one for TV hardware. mpv's GL renderer is
-    // kept ONLY as the automatic software-decode rescue (hwdec=no): the direct surface can't display
-    // software-decoded frames, so those go through vo=gpu. The Android emulator's *translated* GL is
-    // broken and hard-crashes the process, so on emulators we never attempt the GL rescue — we show a
-    // clean "can't decode" error instead. Real TVs (incl. Fire TV) run the GL rescue fine.
+    // The neutral picture path uses mpv's direct decoder-to-surface output (vo=mediacodec_embed), the
+    // lowest-overhead route for TV hardware. mpv's GL renderer is used for software-decode rescue and
+    // only while non-neutral picture adjustments are active. In the latter case hardware decoding stays
+    // on mediacodec (never mediacodec-copy), while GL applies the video controls. The Android emulator's
+    // translated GL is known to be broken, so we never attempt either GL path there.
     private val glUnsupported: Boolean by lazy { isProbablyEmulator() }
     private fun isProbablyEmulator(): Boolean {
         val fp = android.os.Build.FINGERPRINT
@@ -851,8 +850,7 @@ class OwnTVPlayer(
     private fun targetVo(): String =
         if (hwDecodingActive() && !item.forceCopyThisLoad && _pictureAdjustments.value.isNeutral) "mediacodec_embed" else "gpu"
 
-    /** Direct decoder-to-surface output. Non-direct = software decode only (hwdec off / per-item rescue),
-     *  which the direct surface can't display, so it goes through the GL renderer. */
+    /** Direct decoder-to-surface output. The GL output is used for software rescue or active picture controls. */
     private fun useDirect(): Boolean = targetVo() == "mediacodec_embed"
 
     /** Apply vo/hwdec for the current render path (also safe live — mpv reinits decoder/output). */

@@ -194,7 +194,7 @@ class MpvPlaybackEngine(private val p: OwnTVPlayer) : PlaybackEngine {
     override val volume get() = p.volume
     override val zoomMode get() = p.zoomMode
     override val pictureAdjustments get() = p.pictureAdjustments
-    override val pictureAdjustmentsSupported get() = true
+    override val pictureAdjustmentsSupported get() = p.pictureAdjustmentsSupported
     override fun setPictureAdjustments(adjustments: PictureAdjustments) = p.setPictureAdjustments(adjustments)
     override val audioCount get() = p.audioCount
     override val subCount get() = p.subCount

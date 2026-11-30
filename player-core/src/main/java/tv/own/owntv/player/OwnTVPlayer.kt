@@ -137,6 +137,26 @@ enum class ZoomMode(@param:androidx.annotation.StringRes val labelRes: Int, val 
 }
 
 /**
+ * Per-video RGB adjustments. Values use mpv's native -100..100 scale so the same persisted values
+ * can be applied by either renderer. Neutral values preserve the direct decoder-to-surface path.
+ */
+@Immutable
+data class PictureAdjustments(
+    val brightness: Int = 0,
+    val contrast: Int = 0,
+    val saturation: Int = 0,
+) {
+    fun normalized(): PictureAdjustments = copy(
+        brightness = brightness.coerceIn(-100, 100),
+        contrast = contrast.coerceIn(-100, 100),
+        saturation = saturation.coerceIn(-100, 100),
+    )
+
+    val isNeutral: Boolean get() = brightness == 0 && contrast == 0 && saturation == 0
+}
+
+
+/**
  * App-wide single libmpv player. mpv (FFmpeg) decodes virtually any codec/container and exposes every
  * audio/subtitle track — the right engine for IPTV (ExoPlayer only surfaced device-decodable tracks).
  * Also gives caching, playback speed, etc. State is published as StateFlows for the Compose HUD.
@@ -825,7 +845,11 @@ class OwnTVPlayer(
         item.forceCopyThisLoad -> "mediacodec-copy"
         else -> "mediacodec"
     }
-    private fun targetVo(): String = if (hwDecodingActive() && !item.forceCopyThisLoad) "mediacodec_embed" else "gpu"
+    // mpv's mediacodec_embed output bypasses video filters. When the user changes picture controls,
+    // use the GPU output with the same MediaCodec hardware decoder (mediacodec, NOT mediacodec-copy).
+    // Returning every control to neutral restores the direct decoder-to-surface path.
+    private fun targetVo(): String =
+        if (hwDecodingActive() && !item.forceCopyThisLoad && _pictureAdjustments.value.isNeutral) "mediacodec_embed" else "gpu"
 
     /** Direct decoder-to-surface output. Non-direct = software decode only (hwdec off / per-item rescue),
      *  which the direct surface can't display, so it goes through the GL renderer. */
@@ -836,6 +860,10 @@ class OwnTVPlayer(
         setPropertyString("hwdec", targetHwdec())
         if (surfaceAttached) setPropertyString("vo", targetVo())
         _directRender.value = targetVo() == "mediacodec_embed"
+        val picture = _pictureAdjustments.value.normalized()
+        setPropertyInt("brightness", picture.brightness)
+        setPropertyInt("contrast", picture.contrast)
+        setPropertyInt("saturation", picture.saturation)
         applyDeinterlace()
         // Software rescue rung on a TV-class CPU: 1080p H.264 in software on four A53 cores often isn't
         // real time. Skipping the loop filter on non-reference frames and FFmpeg's "fast" shortcuts trade
@@ -1727,6 +1755,8 @@ class OwnTVPlayer(
     val subCount: StateFlow<Int> = _subCount.asStateFlow()
     private val _zoomMode = MutableStateFlow(ZoomMode.FIT)
     val zoomMode: StateFlow<ZoomMode> = _zoomMode.asStateFlow()
+    private val _pictureAdjustments = MutableStateFlow(PictureAdjustments())
+    val pictureAdjustments: StateFlow<PictureAdjustments> = _pictureAdjustments.asStateFlow()
     private val _speed = MutableStateFlow(1.0)
     val speed: StateFlow<Double> = _speed.asStateFlow()
 
@@ -2779,6 +2809,9 @@ class OwnTVPlayer(
         mpv = mpvFactory(context)?.apply {
             subtitleFontsDir?.let { setOptionString("sub-fonts-dir", it.absolutePath) }
             setOptionString("vo", if (useDirect()) "mediacodec_embed" else "gpu")
+            setOptionString("brightness", _pictureAdjustments.value.brightness.toString())
+            setOptionString("contrast", _pictureAdjustments.value.contrast.toString())
+            setOptionString("saturation", _pictureAdjustments.value.saturation.toString())
             setOptionString("gpu-context", "android")
             // The current item's decoder, not merely "direct or not": a core rebuilt by a hard reset keeps the
             // item state, and the next catch-up archive (same copy path, so no reconfig runs) would
@@ -4071,6 +4104,19 @@ class OwnTVPlayer(
         val ms = if (remember) _audioDelayMs.value else null
         if (!remember) applyAudioDelay(baseAudioDelayMs)
         scope.launch { playbackPrefs.rememberAudioDelay(key, ms) }
+    }
+
+    /**
+     * Apply video-pixel adjustments. Non-neutral values switch mpv from mediacodec_embed to the GPU
+     * output so mpv can process the frame, while retaining the mediacodec hardware decoder. This
+     * deliberately avoids mediacodec-copy, whose per-frame copies are too costly for UHD/HDR.
+     * All libmpv calls remain on mpvExecutor through mpvAsync.
+     */
+    fun setPictureAdjustments(adjustments: PictureAdjustments) {
+        val normalized = adjustments.normalized()
+        if (_pictureAdjustments.value == normalized) return
+        _pictureAdjustments.value = normalized
+        if (!exoActive && initialized) mpvAsync { applyRenderConfig() }
     }
 
     // --- Volume (mpv software volume, independent of the system/hardware volume) ---
